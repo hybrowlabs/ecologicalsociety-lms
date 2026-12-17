@@ -110,7 +110,7 @@
 		<div v-if="createdCourses.data?.length" class="mt-10">
 			<div class="flex items-center justify-between mb-3">
 				<span class="font-semibold text-lg text-ink-gray-9">
-					{{ __('Courses Created') }}
+					{{ coursesOnly ? __('Your Courses') : __('Courses Created') }}
 				</span>
 				<router-link
 					:to="{
@@ -181,6 +181,7 @@
 				}}
 			</div>
 			<router-link
+				v-if="!coursesOnly"
 				:to="{ name: 'Courses', query: { newCourse: '1' } }"
 				class="mt-4"
 			>
@@ -196,7 +197,7 @@
 </template>
 <script setup lang="ts">
 import { Button, createResource, Tooltip } from 'frappe-ui'
-import { inject } from 'vue'
+import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import {
 	Calendar,
@@ -213,6 +214,13 @@ import CourseCard from '@/components/CourseCard.vue'
 import BatchCard from '@/pages/Batches/components/BatchCard.vue'
 
 const user = inject<any>('$user')
+// Coordinators are assigned courses rather than creating them.
+const coursesOnly = computed(
+	() =>
+		user.data?.is_coordinator &&
+		!user.data?.is_instructor &&
+		!user.data?.is_moderator
+)
 const dayjs = inject<any>('$dayjs')
 const router = useRouter()
 

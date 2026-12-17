@@ -60,7 +60,10 @@
 							</template>
 							{{ __('Download') }}
 						</Button>
-						<Button @click="showEnrollmentModal = true">
+						<Button
+							v-if="canManageStudents"
+							@click="showEnrollmentModal = true"
+						>
 							<template #prefix>
 								<Plus class="size-4 stroke-1.5" />
 							</template>
@@ -360,7 +363,7 @@ import { useDebounceFn } from '@vueuse/core'
 import { BAND_ORDER, exportParams } from '@/utils/progressRange'
 import type { ProgressBand, StudentSort } from '@/utils/progressRange'
 
-import type { CourseDetails, Resource } from '@/types/api'
+import type { CourseDetails, Resource, SessionUser } from '@/types/api'
 
 const props = defineProps<{
 	course: Resource<CourseDetails | null>
@@ -369,6 +372,15 @@ const props = defineProps<{
 const __ =
 	((window as any).__ as (text: string) => string) || ((text: string) => text)
 const dayjs = inject<typeof dayjsType>('$dayjs')!
+const user = inject<SessionUser>('$user')
+// Coordinators only read the course dashboard; enrolment happens in their batches.
+const canManageStudents = computed<boolean>(
+	() =>
+		Boolean(user?.data?.is_moderator) ||
+		(props.course.data?.instructors || []).some(
+			(i) => i.name === user?.data?.name,
+		),
+)
 const showEnrollmentModal = ref<boolean>(false)
 const searchFilter = ref<string | null>(null)
 const showProgressModal = ref<boolean>(false)
@@ -596,12 +608,16 @@ const progressColumns = computed(() => {
 			key: 'creation',
 			align: 'right',
 		},
-		{
-			label: '',
-			key: 'actions',
-			align: 'right',
-			width: '10%',
-		},
+		...(canManageStudents.value
+			? [
+					{
+						label: '',
+						key: 'actions',
+						align: 'right',
+						width: '10%',
+					},
+				]
+			: []),
 	]
 })
 

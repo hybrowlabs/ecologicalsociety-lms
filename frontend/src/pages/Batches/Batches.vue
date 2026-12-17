@@ -17,6 +17,8 @@
 					{
 						label: __('Import Batch'),
 						icon: 'upload',
+						// Data Import needs desk permissions coordinators don't have
+						condition: () => !isOnlyCoordinator(user),
 						onClick() {
 							router.push({
 								name: 'NewDataImport',
@@ -128,6 +130,7 @@ import {
 	Checkbox,
 } from 'frappe-ui'
 import Select from '@/components/Controls/Select.vue'
+import { isOnlyCoordinator } from '@/utils'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChevronDown, Plus } from 'lucide-vue-next'
@@ -329,7 +332,8 @@ const batchTabs = computed(() => {
 	if (
 		user.data?.is_moderator ||
 		user.data?.is_instructor ||
-		user.data?.is_evaluator
+		user.data?.is_evaluator ||
+		user.data?.is_coordinator
 	) {
 		tabs.push({ label: __('Upcoming'), value: 'upcoming' })
 		tabs.push({ label: __('Archived'), value: 'archived' })
@@ -345,7 +349,8 @@ const canCreateBatch = () => {
 	if (
 		user.data?.is_moderator ||
 		user.data?.is_instructor ||
-		user.data?.is_evaluator
+		user.data?.is_evaluator ||
+		user.data?.is_coordinator
 	)
 		return true
 	return false

@@ -21,14 +21,17 @@
 					placeholder=" "
 					:label="__('Student')"
 					:onCreate="
-						() => {
-							openSettings('Members')
-							show = false
-						}
+						onlyCoordinator
+							? undefined
+							: () => {
+									openSettings('Members')
+									show = false
+								}
 					"
 					:required="true"
 				/>
 				<Link
+					v-if="!onlyCoordinator"
 					doctype="LMS Payment"
 					v-model="payment"
 					placeholder=" "
@@ -48,12 +51,13 @@
 import { call, Dialog, toast } from 'frappe-ui'
 import { ref, inject } from 'vue'
 import { useOnboarding } from '@/utils/onboarding'
-import { openSettings } from '@/utils'
+import { openSettings, isOnlyCoordinator } from '@/utils'
 import Link from '@/components/Controls/Link.vue'
 
 const student = ref(null)
 const payment = ref(null)
 const user = inject('$user')
+const onlyCoordinator = isOnlyCoordinator(user)
 const { updateOnboardingStep } = useOnboarding('learning')
 const show = defineModel()
 

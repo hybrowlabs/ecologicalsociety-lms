@@ -46,7 +46,7 @@
 						doctype="LMS Category"
 						:label="__('Category')"
 						variant="outline"
-						:onCreate="createCategory"
+						:onCreate="onlyCoordinator ? undefined : createCategory"
 					/>
 					<FormControl
 						v-model="batch.seat_count"
@@ -83,7 +83,7 @@
 							:placeholder="__('Select instructors')"
 							:required="true"
 							variant="outline"
-							:onCreate="() => (showMemberModal = true)"
+							:onCreate="onlyCoordinator ? undefined : () => (showMemberModal = true)"
 						/>
 					</div>
 					<div class="space-y-1.5">
@@ -137,7 +137,12 @@ import { useTelemetry } from 'frappe-ui/frappe'
 import { useOnboarding } from '@/utils/onboarding'
 import { computed, inject, onMounted, onBeforeUnmount, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
-import { sanitizeHTML, createLMSCategory, cleanError } from '@/utils'
+import {
+	sanitizeHTML,
+	createLMSCategory,
+	cleanError,
+	isOnlyCoordinator,
+} from '@/utils'
 import MultiLink from '@/components/Controls/MultiLink.vue'
 import Link from '@/components/Controls/Link.vue'
 import Select from '@/components/Controls/Select.vue'
@@ -148,6 +153,7 @@ const router = useRouter()
 const { capture } = useTelemetry()
 const { updateOnboardingStep } = useOnboarding('learning')
 const user = inject<any>('$user')
+const onlyCoordinator = isOnlyCoordinator(user)
 const showMemberModal = ref(false)
 const batchDetailsId = useId()
 

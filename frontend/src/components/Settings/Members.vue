@@ -175,6 +175,7 @@ const roleOptions = [
 	{ label: __('Instructor'), value: 'Course Creator' },
 	{ label: __('Moderator'), value: 'Moderator' },
 	{ label: __('Evaluator'), value: 'Batch Evaluator' },
+	{ label: __('Course Coordinator'), value: 'Course Coordinator' },
 ]
 
 const displayedMembers = computed(() =>
@@ -256,6 +257,7 @@ const getRole = (role: string) => {
 		'Course Creator': 'Instructor',
 		Moderator: 'Moderator',
 		'Batch Evaluator': 'Evaluator',
+		'Course Coordinator': 'Course Coordinator',
 	}
 	return map[role]
 }

@@ -11,6 +11,7 @@ export interface User {
         is_system_manager: boolean
         is_evaluator: boolean
         is_instructor: boolean
+        is_coordinator: boolean
         is_fc_site: boolean
     }
 }

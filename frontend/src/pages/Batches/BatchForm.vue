@@ -19,9 +19,9 @@
 							v-model="batchDetail.doc.category"
 							doctype="LMS Category"
 							:label="__('Category')"
-							:inlineCreate="true"
+							:inlineCreate="!onlyCoordinator"
 							variant="outline"
-							:onCreate="createCategory"
+							:onCreate="onlyCoordinator ? undefined : createCategory"
 						/>
 						<FormControl
 							v-model="batchDetail.doc.start_date"
@@ -138,7 +138,7 @@
 							:placeholder="__('Select instructors')"
 							:required="true"
 							variant="outline"
-							:onCreate="() => (showMemberModal = true)"
+							:onCreate="onlyCoordinator ? undefined : () => (showMemberModal = true)"
 						/>
 						<Select
 							v-model="batchDetail.doc.medium"
@@ -154,10 +154,12 @@
 							v-model="batchDetail.doc.confirmation_email_template"
 							variant="outline"
 							:onCreate="
-								(value, close) => {
-									if (close) close()
-									showEmailTemplateModal = true
-								}
+								onlyCoordinator
+									? undefined
+									: (value, close) => {
+											if (close) close()
+											showEmailTemplateModal = true
+										}
 							"
 						/>
 						<FormControl
@@ -198,7 +200,10 @@
 					</div>
 				</div>
 
-				<div class="px-5 pb-5 space-y-5 border-b mb-5">
+				<div
+					v-if="!onlyCoordinator"
+					class="px-5 pb-5 space-y-5 border-b mb-5"
+				>
 					<div class="text-base font-semibold text-ink-gray-9">
 						{{ __('Conferencing') }}
 					</div>
@@ -317,6 +322,7 @@ import Switch from '@/components/Controls/Switch.vue'
 import {
 	createLMSCategory,
 	getMetaInfo,
+	isOnlyCoordinator,
 	openSettings,
 	updateMetaInfo,
 } from '@/utils'
@@ -333,6 +339,7 @@ import EmailTemplateModal from '@/components/Modals/EmailTemplateModal.vue'
 
 const router = useRouter()
 const user = inject('$user')
+const onlyCoordinator = isOnlyCoordinator(user)
 
 const instructors = computed({
 	get: () => (batchDetail.doc?.instructors || []).map((row) => row.instructor),

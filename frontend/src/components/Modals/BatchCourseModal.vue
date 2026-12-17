@@ -19,16 +19,18 @@
 				v-model="course"
 				:label="__('Course')"
 				:required="true"
-				:filters="{ published: 1 }"
+				:filters="onlyCoordinator ? {} : { published: 1 }"
 				variant="outline"
 				:onCreate="
-					(value, close) => {
-						close()
-						router.push({
-							name: 'Courses',
-							query: { newCourse: '1' },
-						})
-					}
+					onlyCoordinator
+						? undefined
+						: (value, close) => {
+								close()
+								router.push({
+									name: 'Courses',
+									query: { newCourse: '1' },
+								})
+							}
 				"
 			/>
 			<Link
@@ -44,6 +46,7 @@
 import { Dialog, toast } from 'frappe-ui'
 import { ref, inject } from 'vue'
 import Link from '@/components/Controls/Link.vue'
+import { isOnlyCoordinator } from '@/utils'
 import { useOnboarding } from '@/utils/onboarding'
 import { useRouter } from 'vue-router'
 
@@ -51,6 +54,7 @@ const show = defineModel()
 const course = ref(null)
 const evaluator = ref(null)
 const user = inject('$user')
+const onlyCoordinator = isOnlyCoordinator(user)
 const courses = defineModel('courses')
 const router = useRouter()
 const { updateOnboardingStep } = useOnboarding('learning')

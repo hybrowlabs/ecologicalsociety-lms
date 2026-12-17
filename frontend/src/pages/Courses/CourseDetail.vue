@@ -430,9 +430,26 @@ const isInstructor = (): boolean => {
 	return user_is_instructor
 }
 
-const isAdmin = computed<boolean>(() => {
+const canEditCourse = computed<boolean>(() => {
 	return Boolean(user.data?.is_moderator) || isInstructor()
 })
+
+// Coordinators get the staff view (overview + dashboard) but no editing tabs.
+const isAdmin = computed<boolean>(() => {
+	return canEditCourse.value || Boolean(course.data?.is_coordinator)
+})
+
+watch(
+	() => [course.data, canEditCourse.value],
+	() => {
+		if (course.data && !canEditCourse.value) {
+			tabs.value = tabs.value.filter(
+				(tab) => tab.component !== CourseEditor && tab.component !== CourseForm
+			)
+		}
+	},
+	{ immediate: true }
+)
 
 const breadcrumbs = computed(() => {
 	const crumbs: {

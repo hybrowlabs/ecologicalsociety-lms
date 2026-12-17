@@ -19,7 +19,7 @@
 				class="border rounded-lg"
 				:options="{
 					showTooltip: false,
-					selectable: user.data?.is_student ? false : true,
+					selectable: isAdmin(),
 					getRowRoute: (row) => ({
 						name: 'CourseDetail',
 						params: { courseName: row.name },
@@ -138,6 +138,10 @@ const isAdmin = () => {
 	if (readOnlyMode) {
 		return false
 	}
-	return user.data?.is_moderator || user.data?.is_evaluator
+	return (
+		user.data?.is_moderator ||
+		user.data?.is_evaluator ||
+		Boolean(user.data?.is_coordinator && props.batch.data?.can_manage)
+	)
 }
 </script>

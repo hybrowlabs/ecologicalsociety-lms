@@ -14,7 +14,7 @@
 					<Badge v-if="childRef?.isDirty" theme="orange">
 						{{ __('Not Saved') }}
 					</Badge>
-					<Button @click="childRef.deleteBatch()">
+					<Button v-if="!onlyCoordinator" @click="childRef.deleteBatch()">
 						<template #icon>
 							<Trash2 class="w-4 h-4 stroke-1.5" />
 						</template>
@@ -117,6 +117,7 @@ import {
 	usePageMeta,
 } from 'frappe-ui'
 import { sessionStore } from '@/stores/session'
+import { isOnlyCoordinator } from '@/utils'
 import AdminBatchDashboard from '@/pages/Batches/components/AdminBatchDashboard.vue'
 import StudentBatchDashboard from '@/pages/Batches/components/BatchDashboard.vue'
 import BatchOverview from '@/pages/Batches/BatchOverview.vue'
@@ -220,8 +221,15 @@ const addToTabs = (label, component, icon) => {
 	}
 }
 
+const onlyCoordinator = computed(() => isOnlyCoordinator(user))
+
+// Coordinators run the batches of their assigned courses; the server says which.
 const isAdmin = computed(() => {
-	return user.data?.is_moderator || user.data?.is_evaluator
+	return (
+		user.data?.is_moderator ||
+		user.data?.is_evaluator ||
+		Boolean(user.data?.is_coordinator && batch.data?.can_manage)
+	)
 })
 
 const isStudent = computed(() => {
@@ -235,7 +243,7 @@ const openAnnouncementModal = () => {
 const canMakeAnnouncement = () => {
 	if (readOnlyMode) return false
 	if (!batch.data?.students?.length) return false
-	return user.data?.is_moderator || user.data?.is_evaluator
+	return isAdmin.value
 }
 
 const publishToggle = createResource({

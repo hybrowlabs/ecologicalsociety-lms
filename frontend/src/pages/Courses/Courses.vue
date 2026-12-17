@@ -238,10 +238,11 @@ const updateCertificationFilter = () => {
 const updateTabFilter = () => {
 	delete filters.value['live']
 	delete filters.value['created']
+	delete filters.value['assigned']
 	delete filters.value['published_on']
 	delete filters.value['upcoming']
 
-	if (currentTab.value == 'enrolled' && user.data?.is_student) {
+	if (currentTab.value == 'enrolled' && isLearnerView.value) {
 		filters.value['enrolled'] = 1
 		delete filters.value['published']
 	} else {
@@ -262,14 +263,27 @@ const updateTabFilter = () => {
 			]
 		} else if (currentTab.value == 'created') {
 			filters.value['created'] = 1
+		} else if (currentTab.value == 'assigned') {
+			filters.value['assigned'] = 1
 		} else if (currentTab.value == 'unpublished') {
 			filters.value['published'] = 0
 		}
 	}
 }
 
+// Students, and coordinators outside their Assigned tab, see published courses only.
+const isLearnerView = computed(
+	() =>
+		!user.data?.is_moderator &&
+		!user.data?.is_instructor &&
+		!user.data?.is_evaluator
+)
+
 const updateStudentFilter = () => {
-	if (!user.data || (user.data?.is_student && currentTab.value != 'enrolled')) {
+	if (
+		!user.data ||
+		(isLearnerView.value && !['enrolled', 'assigned'].includes(currentTab.value))
+	) {
 		filters.value['published'] = 1
 	}
 }
@@ -346,6 +360,9 @@ const courseTabs = computed(() => {
 		tabs.push({ label: __('Unpublished'), value: 'unpublished' })
 	} else if (user.data) {
 		tabs.push({ label: __('Enrolled'), value: 'enrolled' })
+	}
+	if (user.data?.is_coordinator) {
+		tabs.push({ label: __('Assigned'), value: 'assigned' })
 	}
 	return tabs
 })

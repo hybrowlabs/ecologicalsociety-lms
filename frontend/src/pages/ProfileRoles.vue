@@ -43,6 +43,17 @@
 				v-model="moderator"
 				@update:modelValue="saveRole('moderator')"
 			/>
+			<Switch
+				size="sm"
+				:label="__('Course Coordinator')"
+				:description="
+					__(
+						'Run batches and message students for assigned courses (assign courses in Settings → Members)'
+					)
+				"
+				v-model="course_coordinator"
+				@update:modelValue="saveRole('course_coordinator')"
+			/>
 		</div>
 	</div>
 </template>
@@ -57,6 +68,7 @@ const moderator = ref(false)
 const course_creator = ref(false)
 const batch_evaluator = ref(false)
 const lms_student = ref(false)
+const course_coordinator = ref(false)
 const readOnlyMode = window.read_only_mode
 
 const props = defineProps({
@@ -79,6 +91,7 @@ const roles = createResource({
 			'course_creator',
 			'batch_evaluator',
 			'lms_student',
+			'course_coordinator',
 		]
 		for (let role of roles) {
 			if (data[role]) eval(role).value = true

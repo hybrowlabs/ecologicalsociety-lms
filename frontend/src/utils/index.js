@@ -854,6 +854,14 @@ export const sanitizeHTML = (text) => {
 	return text
 }
 
+/** Course Coordinator without a role that already manages every batch. */
+export const isOnlyCoordinator = (user) =>
+	Boolean(
+		user?.data?.is_coordinator &&
+			!user.data.is_moderator &&
+			!user.data.is_evaluator
+	)
+
 export const canCreateCourse = () => {
 	const { userResource } = usersStore()
 	return (

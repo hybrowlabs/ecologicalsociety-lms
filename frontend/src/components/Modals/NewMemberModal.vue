@@ -66,8 +66,21 @@
 							:label="__('Moderator')"
 							v-model="roles.moderator"
 						/>
+						<Switch
+							size="sm"
+							:label="__('Course Coordinator')"
+							v-model="roles.course_coordinator"
+						/>
 					</div>
 				</div>
+				<MultiLink
+					v-if="roles.course_coordinator"
+					v-model="coordinatorCourses"
+					doctype="LMS Course"
+					:label="__('Coordinated Courses')"
+					:placeholder="__('Select courses')"
+					variant="outline"
+				/>
 			</div>
 		</template>
 	</Dialog>
@@ -76,6 +89,7 @@
 <script setup lang="ts">
 import { call, Dialog, FormControl, toast } from 'frappe-ui'
 import Switch from '@/components/Controls/Switch.vue'
+import MultiLink from '@/components/Controls/MultiLink.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { cleanError } from '@/utils'
 
@@ -99,6 +113,7 @@ const ROLE_MAP: Record<string, string> = {
 	course_creator: 'Course Creator',
 	batch_evaluator: 'Batch Evaluator',
 	lms_student: 'LMS Student',
+	course_coordinator: 'Course Coordinator',
 }
 
 const member = reactive({
@@ -112,7 +127,12 @@ const roles = reactive({
 	course_creator: false,
 	batch_evaluator: false,
 	lms_student: false,
+	course_coordinator: false,
 })
+
+// Courses a Course Coordinator runs batches for.
+const coordinatorCourses = ref<string[]>([])
+const initialCoordinatorCourses = ref<string[]>([])
 
 const initialRoles = reactive({ ...roles })
 
@@ -129,6 +149,10 @@ const applyDefaultRoles = () => {
 	roles.batch_evaluator =
 		props.defaultRoles?.includes('batch_evaluator') ?? false
 	roles.lms_student = props.defaultRoles?.includes('lms_student') ?? false
+	roles.course_coordinator =
+		props.defaultRoles?.includes('course_coordinator') ?? false
+	coordinatorCourses.value = []
+	initialCoordinatorCourses.value = []
 }
 
 const loadMember = () => {
@@ -140,6 +164,28 @@ const loadMember = () => {
 		roles[key] = current.includes(ROLE_MAP[key])
 		initialRoles[key] = roles[key]
 	}
+	coordinatorCourses.value = []
+	initialCoordinatorCourses.value = []
+	if (roles.course_coordinator && props.editMember?.name) {
+		call('lms.lms.api.get_course_coordinator_assignments', {
+			user: props.editMember.name,
+		}).then((courses: string[]) => {
+			coordinatorCourses.value = [...courses]
+			initialCoordinatorCourses.value = [...courses]
+		})
+	}
+}
+
+const saveCoordinatorCourses = async (userEmail: string) => {
+	// Turning the role off removes the assignments on the server.
+	if (!roles.course_coordinator) return
+	const before = [...initialCoordinatorCourses.value].sort().join()
+	const after = [...coordinatorCourses.value].sort().join()
+	if (before === after) return
+	await call('lms.lms.api.save_course_coordinator_assignments', {
+		user: userEmail,
+		courses: coordinatorCourses.value,
+	})
 }
 
 watch(show, (isOpen) => {
@@ -183,6 +229,7 @@ const addMember = async (close?: () => void) => {
 		})
 
 		await assignRoles(user.name)
+		await saveCoordinatorCourses(user.name)
 
 		toast.success(__('Member added successfully'))
 		emit('created', user)
@@ -209,6 +256,7 @@ const saveRoles = async (close?: () => void) => {
 				})
 			}
 		}
+		await saveCoordinatorCourses(props.editMember.name)
 
 		toast.success(__('Member updated'))
 		emit('updated')

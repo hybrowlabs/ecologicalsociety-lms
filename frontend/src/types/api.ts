@@ -30,6 +30,8 @@ export interface SessionUser {
 	data?: UserInfo & {
 		is_moderator?: boolean
 		is_instructor?: boolean
+		is_coordinator?: boolean
+		is_evaluator?: boolean
 		is_student?: boolean
 		is_system_manager?: boolean
 	}
@@ -56,6 +58,7 @@ export interface CourseDetails
 	first_unlocked_lesson?: string
 	instructors: CourseInstructorInfo[]
 	membership?: Membership | null
+	is_coordinator?: boolean
 	rating?: string
 	rating_count?: number
 	quiz_count?: number

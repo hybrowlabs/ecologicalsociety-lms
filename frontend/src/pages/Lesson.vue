@@ -1107,7 +1107,8 @@ const checkIfDiscussionsAllowed = () => {
 		(lesson.data?.membership ||
 			isAdmin.value ||
 			user.data?.is_instructor ||
-			user.data?.is_evaluator)
+			user.data?.is_evaluator ||
+			user.data?.is_coordinator)
 	) {
 		allowDiscussions.value = true
 	} else {

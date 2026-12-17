@@ -71,6 +71,20 @@ vi.mock('@/components/Controls/Switch.vue', () => ({
 	},
 }))
 
+vi.mock('@/components/Controls/MultiLink.vue', () => ({
+	default: {
+		props: ['modelValue', 'label'],
+		emits: ['update:modelValue'],
+		template: `
+			<input
+				data-testid="coordinator-courses"
+				:value="(modelValue || []).join(',')"
+				@input="$emit('update:modelValue', $event.target.value.split(',').filter(Boolean))"
+			/>
+		`,
+	},
+}))
+
 vi.mock('@/utils', () => ({ cleanError: (e: unknown) => e }))
 
 // `__` (translation) is a bare global used in the component's <script>, not just
@@ -369,5 +383,62 @@ describe('NewMemberModal — adversarial / state isolation', () => {
 		btn.trigger('click')
 		await flushPromises()
 		expect(saveRoleCalls()).toHaveLength(1)
+	})
+})
+
+describe('NewMemberModal — course coordinator', () => {
+	const assignmentCalls = () =>
+		callMock.mock.calls.filter(
+			(c) => c[0] === 'lms.lms.api.save_course_coordinator_assignments'
+		)
+
+	it('shows the course picker only while the role is on', async () => {
+		const w = mountModal()
+		await open(w)
+		expect(w.find('[data-testid="coordinator-courses"]').exists()).toBe(false)
+		await w.get('[data-testid="role-Course Coordinator"]').trigger('click')
+		expect(w.find('[data-testid="coordinator-courses"]').exists()).toBe(true)
+	})
+
+	it('saves the role and then the chosen courses for a new member', async () => {
+		const w = mountModal()
+		await open(w)
+		callMock.mockResolvedValueOnce({ name: 'coord@x.com' }) // insert
+		await w.get('[data-testid="field-Email"]').setValue('coord@x.com')
+		await w.get('[data-testid="role-Course Coordinator"]').trigger('click')
+		await w.get('[data-testid="coordinator-courses"]').setValue('course-a,course-b')
+		await clickAction(w, 'Add')
+
+		const names = callMock.mock.calls.map((c) => c[0])
+		expect(names.indexOf('lms.lms.api.save_role')).toBeLessThan(
+			names.indexOf('lms.lms.api.save_course_coordinator_assignments')
+		)
+		expect(assignmentCalls()[0][1]).toEqual({
+			user: 'coord@x.com',
+			courses: ['course-a', 'course-b'],
+		})
+	})
+
+	it('loads existing courses on edit and skips saving when unchanged', async () => {
+		callMock.mockImplementation((method: string) =>
+			Promise.resolve(
+				method === 'lms.lms.api.get_course_coordinator_assignments'
+					? ['course-a']
+					: true
+			)
+		)
+		const w = mountModal({ editMember: editMember(['Course Coordinator']) })
+		await open(w)
+		expect(
+			(w.get('[data-testid="coordinator-courses"]').element as HTMLInputElement)
+				.value
+		).toBe('course-a')
+		await clickAction(w, 'Save')
+		expect(assignmentCalls()).toHaveLength(0)
+
+		await open(w)
+		await w.get('[data-testid="coordinator-courses"]').setValue('course-a,course-c')
+		await clickAction(w, 'Save')
+		expect(assignmentCalls()[0][1].courses).toEqual(['course-a', 'course-c'])
 	})
 })

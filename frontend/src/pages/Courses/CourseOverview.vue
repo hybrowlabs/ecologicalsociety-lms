@@ -81,8 +81,8 @@
 							:courseName="course.data.name"
 							:getProgress="course.data.membership ? true : false"
 							:editorLinks="isCourseAdmin"
-							:isEnrolled="Boolean(course.data.membership) || isCourseAdmin"
-							:chaptersOnly="!course.data.membership && !isCourseAdmin"
+							:isEnrolled="Boolean(course.data.membership) || canReadAll"
+							:chaptersOnly="!course.data.membership && !canReadAll"
 							:relabelChapters="true"
 						/>
 					</div>
@@ -136,6 +136,11 @@ const isCourseInstructor = computed<boolean>(() =>
 
 const isCourseAdmin = computed<boolean>(
 	() => Boolean(user?.data?.is_moderator) || isCourseInstructor.value
+)
+
+// Coordinators read every lesson but get no editor links.
+const canReadAll = computed<boolean>(
+	() => isCourseAdmin.value || Boolean(props.course.data?.is_coordinator)
 )
 
 const outline = createResource({
