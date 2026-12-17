@@ -8,6 +8,8 @@ from frappe import _
 from frappe.email.doctype.email_template.email_template import get_email_template
 from frappe.model.document import Document
 
+from lms.lms.utils import can_manage_batch
+
 
 class LMSBatchEnrollment(Document):
 	def after_insert(self):
@@ -27,7 +29,7 @@ class LMSBatchEnrollment(Document):
 			return
 
 		roles = frappe.get_roles()
-		if "Moderator" not in roles and "Batch Evaluator" not in roles:
+		if "Moderator" not in roles and "Batch Evaluator" not in roles and not can_manage_batch(self.batch):
 			frappe.throw(_("You must be a Moderator or Batch Evaluator to enroll users in a batch."))
 
 	def validate_payment(self):
@@ -58,7 +60,9 @@ class LMSBatchEnrollment(Document):
 
 	def is_admin(self):
 		roles = frappe.get_roles(frappe.session.user)
-		return "Course Creator" in roles or "Moderator" in roles or "Batch Evaluator" in roles
+		if "Course Creator" in roles or "Moderator" in roles or "Batch Evaluator" in roles:
+			return True
+		return can_manage_batch(self.batch)
 
 	def validate_duplicate_members(self):
 		if frappe.db.exists(
@@ -85,7 +89,8 @@ class LMSBatchEnrollment(Document):
 				enrollment.course = course.course
 				enrollment.member = self.member
 				enrollment.enrollment_from_batch = self.batch
-				enrollment.save()
+				# Batch staff enrol students into courses they could not join themselves.
+				enrollment.save(ignore_permissions=self.is_admin())
 
 	def add_member_to_live_class(self):
 		live_classes = frappe.get_all("LMS Live Class", {"batch_name": self.batch}, ["name", "event"])
@@ -102,7 +107,7 @@ class LMSBatchEnrollment(Document):
 						"parenttype": "Event",
 						"parentfield": "event_participants",
 					}
-				).save()
+				).save(ignore_permissions=self.is_admin())
 
 
 @frappe.whitelist()
@@ -111,7 +116,7 @@ def send_confirmation_email(doc: Document):
 		doc = frappe._dict(json.loads(doc))
 
 	roles = frappe.get_roles()
-	is_admin = "Moderator" in roles or "Batch Evaluator" in roles
+	is_admin = "Moderator" in roles or "Batch Evaluator" in roles or can_manage_batch(doc.batch)
 	is_member = doc.member == frappe.session.user
 
 	if not is_member and not is_admin:

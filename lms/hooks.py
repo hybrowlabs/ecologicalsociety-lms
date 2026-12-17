@@ -91,9 +91,19 @@ after_migrate = [
 
 permission_query_conditions = {
 	"LMS Certificate": "lms.lms.doctype.lms_certificate.lms_certificate.get_permission_query_conditions",
+	"LMS Course": "lms.lms.coordinator.course_query",
+	"LMS Course Progress": "lms.lms.coordinator.course_progress_query",
+	"LMS Batch": "lms.lms.coordinator.batch_query",
+	"LMS Batch Enrollment": "lms.lms.coordinator.batch_enrollment_query",
+	"LMS Batch Feedback": "lms.lms.coordinator.batch_feedback_query",
+	"LMS Live Class": "lms.lms.coordinator.live_class_query",
 }
 
 has_permission = {
+	"LMS Course": "lms.lms.coordinator.course_has_permission",
+	"LMS Course Progress": "lms.lms.coordinator.course_progress_has_permission",
+	"LMS Batch Enrollment": "lms.lms.coordinator.batch_enrollment_has_permission",
+	"LMS Batch Feedback": "lms.lms.coordinator.batch_feedback_has_permission",
 	"LMS Live Class": "lms.lms.doctype.lms_live_class.lms_live_class.has_permission",
 	"LMS Batch": "lms.lms.doctype.lms_batch.lms_batch.has_permission",
 	"LMS Program": "lms.lms.doctype.lms_program.lms_program.has_permission",

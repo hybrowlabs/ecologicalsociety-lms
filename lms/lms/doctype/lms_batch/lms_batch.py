@@ -18,6 +18,7 @@ from lms.lms.utils import (
 	get_instructors,
 	get_lesson_index,
 	get_lesson_url,
+	get_coordinator_batches,
 	get_lms_route,
 	get_quiz_details,
 	guest_access_allowed,
@@ -38,6 +39,12 @@ class LMSBatch(Document):
 		self.validate_timetable()
 		self.validate_evaluation_end_date()
 		self.validate_conferencing_provider()
+		self.validate_coordinator_courses()
+
+	def validate_coordinator_courses(self):
+		from lms.lms.coordinator import validate_batch_courses
+
+		validate_batch_courses(self)
 
 	def on_update(self):
 		if self.has_value_changed("published") and self.published:
@@ -489,6 +496,11 @@ def has_permission(doc, ptype="read", user=None):
 	roles = frappe.get_roles(user)
 	if "Moderator" in roles or "Batch Evaluator" in roles:
 		return True
+
+	if "Course Coordinator" in roles:
+		# Any coordinator may start a batch; validate() limits which courses go in it.
+		if ptype == "create" or doc.name in get_coordinator_batches(user):
+			return ptype != "delete"
 
 	if ptype not in ("read", "select", "print"):
 		return False

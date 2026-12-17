@@ -9,6 +9,8 @@ from frappe.model.naming import make_autoname
 from frappe.utils import nowdate
 from frappe.utils.telemetry import capture
 
+from lms.lms.utils import get_coordinator_batches
+
 
 class LMSCertificate(Document):
 	def validate(self):
@@ -229,6 +231,8 @@ def has_permission(doc, ptype="read", user=None):
 		return True
 	if ptype not in ("read", "select", "print"):
 		return False
+	if doc.batch_name and doc.batch_name in get_coordinator_batches(user):
+		return True
 	return doc.published
 
 
@@ -237,4 +241,8 @@ def get_permission_query_conditions(user):
 	roles = frappe.get_roles(user)
 	if "Moderator" in roles or "Course Creator" in roles or "Batch Evaluator" in roles:
 		return None
+	batches = get_coordinator_batches(user)
+	if batches:
+		managed = ", ".join(frappe.db.escape(b) for b in batches)
+		return f"""(`tabLMS Certificate`.published = 1 or `tabLMS Certificate`.batch_name in ({managed}))"""
 	return """(`tabLMS Certificate`.published = 1)"""

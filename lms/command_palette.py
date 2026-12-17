@@ -1,6 +1,8 @@
 import frappe
 from frappe.utils import nowdate
 
+from lms.lms.utils import get_coordinator_batches, get_coordinator_courses
+
 
 @frappe.whitelist()
 def search_sqlite(query: str):
@@ -58,6 +60,8 @@ def remove_duplicates(items):
 def can_access_course(course, roles):
 	if can_create_course(roles):
 		return True
+	elif course.get("name") in get_coordinator_courses():
+		return True
 	elif course.get("published"):
 		return True
 	return False
@@ -65,6 +69,8 @@ def can_access_course(course, roles):
 
 def can_access_batch(batch, roles):
 	if can_create_batch(roles):
+		return True
+	elif batch.get("name") in get_coordinator_batches():
 		return True
 	elif batch.get("published") and batch.get("start_date") >= nowdate():
 		return True

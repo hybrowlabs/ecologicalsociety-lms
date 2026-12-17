@@ -33,7 +33,8 @@ from lms.lms.doctype.lms_enrollment.lms_enrollment import update_program_progres
 from lms.lms.md import find_macros
 
 RE_SLUG_NOTALLOWED = re.compile("[^a-z0-9]+")
-LMS_ROLES = ["Moderator", "Course Creator", "Batch Evaluator", "LMS Student"]
+COORDINATOR_ROLE = "Course Coordinator"
+LMS_ROLES = ["Moderator", "Course Creator", "Batch Evaluator", COORDINATOR_ROLE, "LMS Student"]
 
 
 def get_lms_path():
@@ -864,6 +865,10 @@ def update_course_filters(filters: dict) -> tuple:
 		filters.update({"name": ["in", created_courses]})
 		del filters["created"]
 
+	if filters.get("assigned"):
+		filters.update({"name": ["in", get_coordinator_courses()]})
+		del filters["assigned"]
+
 	if filters.get("live"):
 		filters.update({"featured": 0})
 		show_featured = True
@@ -965,7 +970,7 @@ def get_course_details(course: str):
 
 	is_course_published = frappe.db.get_value("LMS Course", course, "published")
 	membership = get_membership(course)
-	if not is_course_published and not can_modify_course(course) and not membership:
+	if not is_course_published and not can_view_course(course) and not membership:
 		return {}
 
 	fields = get_course_fields()
@@ -978,6 +983,7 @@ def get_course_details(course: str):
 
 	course_details.instructors = get_instructors("LMS Course", course_details.name)
 	course_details.membership = membership
+	course_details.is_coordinator = course in get_coordinator_courses()
 	course_details.rating_count = frappe.db.count("LMS Course Review", {"course": course})
 	course_details.update(get_course_content_stats(course))
 	# course_details.is_instructor = is_instructor(course_details.name)
@@ -1042,10 +1048,10 @@ def is_draft_chapter(status: str | None) -> bool:
 
 
 def can_manage_chapters(course: str) -> bool:
-	"""Who may see and publish draft chapters: course editors and the admin."""
+	"""Who may see draft chapters: course editors, its coordinators and the admin."""
 	if frappe.session.user == "Administrator":
 		return True
-	return bool(can_modify_course(course))
+	return bool(can_view_course(course))
 
 
 @frappe.whitelist(allow_guest=True)
@@ -1355,7 +1361,7 @@ def get_lesson(course: str, chapter: int, lesson: int) -> dict:
 		as_dict=1,
 	)
 
-	if not lesson_details.include_in_preview and not membership and not can_modify_course(course):
+	if not lesson_details.include_in_preview and not membership and not can_view_course(course):
 		return {
 			"no_preview": 1,
 			"title": lesson_details.title,
@@ -1438,7 +1444,7 @@ def get_batch_details(batch: str):
 		return {}
 
 	batch_students = frappe.get_all("LMS Batch Enrollment", {"batch": batch}, pluck="member")
-	is_batch_admin = can_modify_batch(batch)
+	is_batch_admin = can_manage_batch(batch)
 	is_batch_published = frappe.db.get_value("LMS Batch", batch, "published")
 	is_student_enrolled = frappe.session.user in batch_students
 
@@ -1479,6 +1485,7 @@ def get_batch_details(batch: str):
 	)
 
 	batch_details.instructors = get_instructors("LMS Batch", batch)
+	batch_details.can_manage = is_batch_admin
 	batch_details.accept_enrollments = batch_details.start_date > getdate()
 
 	if (
@@ -1496,7 +1503,7 @@ def get_batch_details(batch: str):
 		"LMS Assessment", {"parent": batch}, ["assessment_name", "assessment_type"]
 	)
 
-	if can_modify_batch(batch):
+	if is_batch_admin:
 		batch_details.students = batch_students
 	elif is_student_enrolled:
 		batch_details.students = [frappe.session.user]
@@ -1613,7 +1620,7 @@ def get_batch_courses(batch: str) -> list:
 def get_assessments(batch: str) -> list:
 	member = frappe.session.user
 	is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": batch, "member": member})
-	if not is_enrolled and not can_modify_batch(batch):
+	if not is_enrolled and not can_manage_batch(batch):
 		frappe.throw(_("You are not authorized to view the assessments of this batch."))
 
 	assessments = frappe.get_all(
@@ -1724,7 +1731,7 @@ def get_exercise_details(assessment: dict, member: str) -> dict:
 
 @frappe.whitelist()
 def get_batch_student_progress(member: str, batch: str) -> dict:
-	if not can_modify_batch(batch):
+	if not can_manage_batch(batch):
 		frappe.throw(_("You are not authorized to view the students of this batch."))
 
 	details = get_batch_student_details(member)
@@ -1815,7 +1822,7 @@ def get_quiz_pass_stats(batch: str) -> list:
 @frappe.whitelist()
 def get_batch_chart_data(batch: str) -> list:
 	"""Get completion counts per course and assessment"""
-	if not can_modify_batch(batch):
+	if not can_manage_batch(batch):
 		frappe.throw(_("You are not authorized to view the chart data of this batch."))
 	if not frappe.db.exists("LMS Batch", batch):
 		frappe.throw(_("The specified batch does not exist."))
@@ -1984,13 +1991,13 @@ def can_access_topic(doctype: str, docname: str) -> bool:
 	if doctype == "Course Lesson":
 		course = frappe.db.get_value("Course Lesson", docname, "course")
 		is_student = frappe.db.exists("LMS Enrollment", {"course": course, "member": frappe.session.user})
-		if not is_student and not can_modify_course(course):
+		if not is_student and not can_view_course(course):
 			return False
 	elif doctype == "LMS Batch":
 		is_student = frappe.db.exists(
 			"LMS Batch Enrollment", {"batch": docname, "member": frappe.session.user}
 		)
-		if not is_student and not can_modify_batch(docname):
+		if not is_student and not can_manage_batch(docname):
 			return False
 	return True
 
@@ -2235,6 +2242,7 @@ def get_roles(name: str) -> dict:
 		"moderator": has_moderator_role(name),
 		"course_creator": has_course_instructor_role(name),
 		"batch_evaluator": has_evaluator_role(name),
+		"course_coordinator": has_coordinator_role(name),
 		"lms_student": has_student_role(name),
 	}
 
@@ -2510,6 +2518,12 @@ def get_batches(filters: dict = None, start: int = 0, order_by: str = "start_dat
 		)
 		filters.update({"name": ["in", enrolled_batches]})
 		del filters["enrolled"]
+	elif is_scoped_coordinator() and not has_course_instructor_role():
+		# Filtered here rather than afterwards so paging stays correct.
+		visible = get_coordinator_batches() + frappe.get_all(
+			"LMS Batch Enrollment", {"member": frappe.session.user}, pluck="batch"
+		)
+		filters.update({"name": ["in", visible]})
 
 	batches = frappe.get_all(
 		"LMS Batch",
@@ -2657,6 +2671,9 @@ def validate_course_access(lesson: str):
 		return
 
 	course = frappe.db.get_value("Course Lesson", lesson, "course")
+	if can_view_course(course):
+		return
+
 	enrollment_exists = frappe.db.exists("LMS Enrollment", {"member": frappe.session.user, "course": course})
 	if not enrollment_exists:
 		frappe.throw(_("You do not have access to this course."))
@@ -2669,7 +2686,7 @@ def validate_batch_access(batch: str):
 	if has_moderator_role():
 		return
 
-	if has_evaluator_role():
+	if has_evaluator_role() or can_manage_batch(batch):
 		return
 
 	enrollment_exists = frappe.db.exists(
@@ -2687,6 +2704,68 @@ def can_modify_course(course: str) -> bool:
 	if not (has_moderator_role() or is_instructor):
 		return False
 	return True
+
+
+def has_coordinator_role(member: str = None):
+	return frappe.db.get_value(
+		"Has Role",
+		{"parent": member or frappe.session.user, "role": COORDINATOR_ROLE, "parenttype": "User"},
+		"name",
+	)
+
+
+def is_scoped_coordinator(user: str = None) -> bool:
+	"""A coordinator whose batch access is limited to their assigned courses.
+
+	Moderators and Batch Evaluators already manage every batch, so holding the
+	coordinator role as well does not narrow what they can do."""
+	roles = set(frappe.get_roles(user or frappe.session.user))
+	return COORDINATOR_ROLE in roles and not roles & {"System Manager", "Moderator", "Batch Evaluator"}
+
+
+def get_coordinator_courses(user: str = None) -> list:
+	"""Courses assigned to a Course Coordinator. Empty for anyone without the role."""
+	user = user or frappe.session.user
+	if not has_coordinator_role(user):
+		return []
+	return frappe.get_all("LMS Course Coordinator", {"coordinator": user}, pluck="course")
+
+
+def get_coordinator_batches(user: str = None) -> list:
+	"""Batches a coordinator manages: any batch with one of their courses, plus
+	batches they created that have no course yet."""
+	user = user or frappe.session.user
+	if not has_coordinator_role(user):
+		return []
+
+	batches = set()
+	courses = get_coordinator_courses(user)
+	if courses:
+		batches.update(
+			frappe.get_all(
+				"Batch Course", {"course": ["in", courses], "parenttype": "LMS Batch"}, pluck="parent"
+			)
+		)
+
+	owned = frappe.get_all("LMS Batch", {"owner": user}, pluck="name")
+	if owned:
+		with_courses = frappe.get_all(
+			"Batch Course", {"parent": ["in", owned], "parenttype": "LMS Batch"}, pluck="parent"
+		)
+		batches.update(set(owned) - set(with_courses))
+	return list(batches)
+
+
+def can_view_course(course: str) -> bool:
+	"""Read-only staff access: lessons, drafts and the course dashboard.
+
+	Use `can_modify_course` for anything that changes the course."""
+	return can_modify_course(course) or course in get_coordinator_courses()
+
+
+def can_manage_batch(batch: str) -> bool:
+	"""Run a batch: its settings, students, messages and dashboard (not deleting it)."""
+	return can_modify_batch(batch) or batch in get_coordinator_batches()
 
 
 def can_modify_batch(batch: str) -> bool:

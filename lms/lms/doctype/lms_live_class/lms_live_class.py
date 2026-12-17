@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, format_date, format_time, get_datetime, nowdate
 
 from lms.lms.doctype.lms_batch.lms_batch import authenticate
+from lms.lms.utils import get_coordinator_batches
 
 
 class LMSLiveClass(Document):
@@ -258,6 +259,9 @@ def has_permission(doc, ptype="read", user=None):
 
 	if ptype not in ("read", "select", "print"):
 		return False
+
+	if doc.batch_name in get_coordinator_batches(user):
+		return True
 
 	return frappe.db.exists(
 		"LMS Batch Enrollment",

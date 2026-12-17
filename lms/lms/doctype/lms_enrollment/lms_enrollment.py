@@ -37,6 +37,16 @@ class LMSEnrollment(Document):
 		except Exception:
 			pass
 
+	def is_batch_staff(self):
+		"""Admins, or a coordinator enrolling a student through a batch they run."""
+		if is_admin():
+			return True
+		if not self.enrollment_from_batch:
+			return False
+		from lms.lms.utils import can_manage_batch
+
+		return can_manage_batch(self.enrollment_from_batch)
+
 	def validate_duplicate_enrollment(self):
 		existing_enrollment = frappe.db.exists(
 			"LMS Enrollment",
@@ -58,7 +68,7 @@ class LMSEnrollment(Document):
 			as_dict=True,
 		)
 
-		if course_details.disable_self_learning and not is_admin():
+		if course_details.disable_self_learning and not self.is_batch_staff():
 			frappe.throw(
 				_(
 					"You cannot enroll in this course as self-learning is disabled. Please contact the Administrator."
@@ -76,10 +86,10 @@ class LMSEnrollment(Document):
 			):
 				return
 
-		if not course_details.published and not is_admin():
+		if not course_details.published and not self.is_batch_staff():
 			frappe.throw(_("You cannot enroll in an unpublished course."))
 
-		if course_details.paid_course and not is_admin():
+		if course_details.paid_course and not self.is_batch_staff():
 			payment = frappe.db.exists(
 				"LMS Payment",
 				{
