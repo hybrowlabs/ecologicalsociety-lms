@@ -1222,6 +1222,7 @@ def delete_course(course: str):
 	frappe.db.delete("Batch Course", {"course": course})
 	frappe.db.delete("LMS Course Review", {"course": course})
 	frappe.db.delete("LMS Course Coordinator", {"course": course})
+	frappe.db.delete("LMS Course Creator", {"course": course})
 	frappe.db.set_value("LMS Quiz", {"course": course}, {"course": None, "lesson": None})
 	frappe.db.set_value("LMS Quiz Submission", {"course": course}, "course", None)
 
@@ -1916,6 +1917,31 @@ def save_course_coordinator_assignments(user: str, courses: list | str) -> list:
 	return sorted(courses)
 
 
+@frappe.whitelist()
+def get_course_creator_assignments(user: str) -> list:
+	"""Courses a Course Creator may edit (created or assigned), for the member form."""
+	frappe.only_for("Moderator")
+	return frappe.get_all("LMS Course Creator", {"creator": user}, pluck="course")
+
+
+@frappe.whitelist()
+def save_course_creator_assignments(user: str, courses: list | str) -> list:
+	"""Replace the set of courses a Course Creator may edit."""
+	frappe.only_for("Moderator")
+	courses = set(frappe.parse_json(courses) or [])
+	if courses and not has_course_instructor_role(user):
+		frappe.throw(_("Give this user the Course Creator role before assigning courses."))
+
+	current = set(get_course_creator_assignments(user))
+	if removed := current - courses:
+		frappe.db.delete("LMS Course Creator", {"creator": user, "course": ["in", list(removed)]})
+	for course in courses - current:
+		frappe.get_doc({"doctype": "LMS Course Creator", "creator": user, "course": course}).insert(
+			ignore_permissions=True
+		)
+	return sorted(courses)
+
+
 def save_evaluator_role(user: str, value: int):
 	frappe.only_for("Moderator")
 	if cint(value):
@@ -1948,6 +1974,7 @@ def delete_member(user: str):
 	if not frappe.db.exists("User", user):
 		frappe.throw(_("User {0} does not exist.").format(user))
 	frappe.db.delete("LMS Course Coordinator", {"coordinator": user})
+	frappe.db.delete("LMS Course Creator", {"creator": user})
 	frappe.delete_doc("User", user, ignore_permissions=True)
 	frappe.clear_cache(user=user)
 	return True

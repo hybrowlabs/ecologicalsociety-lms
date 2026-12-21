@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt, today
 
 from ...utils import (
+	assign_course_to_creator,
 	can_lock_course,
 	ensure_course_unlocked,
 	generate_slug,
@@ -39,11 +40,18 @@ class LMSCourse(Document):
 		# The lock is set and cleared only through `lms.lms.api.set_course_lock`.
 		if not self.is_new():
 			ensure_course_unlocked(self.name)
-		if self.has_value_changed("locked") and not can_lock_course():
+		# A new course counts as "changed", so only a new course arriving locked matters.
+		lock_changed = cint(self.locked) if self.is_new() else self.has_value_changed("locked")
+		if lock_changed and not can_lock_course():
 			frappe.throw(_("Only a System Manager can lock or unlock a course."), frappe.PermissionError)
+
+	def after_insert(self):
+		# A Course Creator owns what they create: they can edit it from now on.
+		assign_course_to_creator(self.name, self.owner)
 
 	def on_trash(self):
 		ensure_course_unlocked(self.name)
+		frappe.db.delete("LMS Course Creator", {"course": self.name})
 
 	def validate_published(self):
 		if not self.published:

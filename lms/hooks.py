@@ -100,7 +100,13 @@ permission_query_conditions = {
 }
 
 has_permission = {
-	"LMS Course": "lms.lms.coordinator.course_has_permission",
+	"LMS Course": [
+		"lms.lms.coordinator.course_has_permission",
+		"lms.lms.course_creator.course_has_permission",
+	],
+	"Course Chapter": "lms.lms.course_creator.course_content_has_permission",
+	"Course Module": "lms.lms.course_creator.course_content_has_permission",
+	"Course Lesson": "lms.lms.course_creator.course_content_has_permission",
 	"LMS Course Progress": "lms.lms.coordinator.course_progress_has_permission",
 	"LMS Batch Enrollment": "lms.lms.coordinator.batch_enrollment_has_permission",
 	"LMS Batch Feedback": "lms.lms.coordinator.batch_feedback_has_permission",

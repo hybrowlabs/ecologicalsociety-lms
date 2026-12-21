@@ -862,6 +862,7 @@ def update_course_filters(filters: dict) -> tuple:
 			{"instructor": frappe.session.user, "parenttype": "LMS Course"},
 			pluck="parent",
 		)
+		created_courses = list(set(created_courses) | set(get_creator_courses()))
 		filters.update({"name": ["in", created_courses]})
 		del filters["created"]
 
@@ -987,6 +988,7 @@ def get_course_details(course: str):
 	course_details.instructors = get_instructors("LMS Course", course_details.name)
 	course_details.membership = membership
 	course_details.is_coordinator = course in get_coordinator_courses()
+	course_details.can_edit = can_modify_course(course)
 	course_details.rating_count = frappe.db.count("LMS Course Review", {"course": course})
 	course_details.update(get_course_content_stats(course))
 	# course_details.is_instructor = is_instructor(course_details.name)
@@ -2729,14 +2731,36 @@ def ensure_course_unlocked(course: str | None):
 		)
 
 
-def can_modify_course(course: str) -> bool:
+def can_modify_course(course: str, user: str | None = None) -> bool:
+	"""Moderators edit every course; anyone else only the courses they teach or,
+	as a Course Creator, the ones they created or were assigned."""
+	user = user or frappe.session.user
+	if not course:
+		return False
+	if has_moderator_role(user):
+		return True
 	is_instructor = frappe.db.exists(
 		"Course Instructor",
-		{"instructor": frappe.session.user, "parent": course, "parenttype": "LMS Course"},
+		{"instructor": user, "parent": course, "parenttype": "LMS Course"},
 	)
-	if not (has_moderator_role() or is_instructor):
-		return False
-	return True
+	return bool(is_instructor or course in get_creator_courses(user))
+
+
+def get_creator_courses(user: str | None = None) -> list:
+	"""Courses a Course Creator created or was assigned. Empty for anyone without the role."""
+	user = user or frappe.session.user
+	if not has_course_instructor_role(user):
+		return []
+	return frappe.get_all("LMS Course Creator", {"creator": user}, pluck="course")
+
+
+def assign_course_to_creator(course: str, user: str):
+	if has_course_instructor_role(user) and not frappe.db.exists(
+		"LMS Course Creator", {"creator": user, "course": course}
+	):
+		frappe.get_doc({"doctype": "LMS Course Creator", "creator": user, "course": course}).insert(
+			ignore_permissions=True
+		)
 
 
 def has_coordinator_role(member: str = None):

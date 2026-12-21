@@ -73,6 +73,22 @@
 						/>
 					</div>
 				</div>
+				<div v-if="roles.course_creator" class="flex flex-col gap-1">
+					<MultiLink
+						v-model="creatorCourses"
+						doctype="LMS Course"
+						:label="__('Courses they can edit')"
+						:placeholder="__('Select courses')"
+						variant="outline"
+					/>
+					<div class="text-xs text-ink-gray-5">
+						{{
+							__(
+								'Courses they create are added automatically. Assigning a course does not show them to students as its instructor.'
+							)
+						}}
+					</div>
+				</div>
 				<MultiLink
 					v-if="roles.course_coordinator"
 					v-model="coordinatorCourses"
@@ -132,6 +148,9 @@ const roles = reactive({
 
 // Courses a Course Coordinator runs batches for.
 const coordinatorCourses = ref<string[]>([])
+// Courses a Course Creator may edit, besides the ones they teach.
+const creatorCourses = ref<string[]>([])
+const initialCreatorCourses = ref<string[]>([])
 const initialCoordinatorCourses = ref<string[]>([])
 
 const initialRoles = reactive({ ...roles })
@@ -153,6 +172,8 @@ const applyDefaultRoles = () => {
 		props.defaultRoles?.includes('course_coordinator') ?? false
 	coordinatorCourses.value = []
 	initialCoordinatorCourses.value = []
+	creatorCourses.value = []
+	initialCreatorCourses.value = []
 }
 
 const loadMember = () => {
@@ -166,6 +187,16 @@ const loadMember = () => {
 	}
 	coordinatorCourses.value = []
 	initialCoordinatorCourses.value = []
+	creatorCourses.value = []
+	initialCreatorCourses.value = []
+	if (roles.course_creator && props.editMember?.name) {
+		call('lms.lms.api.get_course_creator_assignments', {
+			user: props.editMember.name,
+		}).then((courses: string[]) => {
+			creatorCourses.value = [...courses]
+			initialCreatorCourses.value = [...courses]
+		})
+	}
 	if (roles.course_coordinator && props.editMember?.name) {
 		call('lms.lms.api.get_course_coordinator_assignments', {
 			user: props.editMember.name,
@@ -174,6 +205,18 @@ const loadMember = () => {
 			initialCoordinatorCourses.value = [...courses]
 		})
 	}
+}
+
+const saveCreatorCourses = async (userEmail: string) => {
+	// Assignments only count while the user has the role, so keep them if it's turned off.
+	if (!roles.course_creator) return
+	const before = [...initialCreatorCourses.value].sort().join()
+	const after = [...creatorCourses.value].sort().join()
+	if (before === after) return
+	await call('lms.lms.api.save_course_creator_assignments', {
+		user: userEmail,
+		courses: creatorCourses.value,
+	})
 }
 
 const saveCoordinatorCourses = async (userEmail: string) => {
@@ -229,6 +272,7 @@ const addMember = async (close?: () => void) => {
 		})
 
 		await assignRoles(user.name)
+		await saveCreatorCourses(user.name)
 		await saveCoordinatorCourses(user.name)
 
 		toast.success(__('Member added successfully'))
@@ -256,6 +300,7 @@ const saveRoles = async (close?: () => void) => {
 				})
 			}
 		}
+		await saveCreatorCourses(props.editMember.name)
 		await saveCoordinatorCourses(props.editMember.name)
 
 		toast.success(__('Member updated'))

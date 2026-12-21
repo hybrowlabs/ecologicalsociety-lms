@@ -59,6 +59,8 @@ export interface CourseDetails
 	instructors: CourseInstructorInfo[]
 	membership?: Membership | null
 	is_coordinator?: boolean
+	/** The user may edit this course: moderator, instructor or assigned Course Creator */
+	can_edit?: boolean
 	rating?: string
 	rating_count?: number
 	quiz_count?: number

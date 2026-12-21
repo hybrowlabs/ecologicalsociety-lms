@@ -537,7 +537,11 @@ const isInstructor = (): boolean => {
 }
 
 const canEditCourse = computed<boolean>(() => {
-	return Boolean(user.data?.is_moderator) || isInstructor()
+	return (
+		Boolean(user.data?.is_moderator) ||
+		isInstructor() ||
+		Boolean(course.data?.can_edit)
+	)
 })
 
 // Coordinators get the staff view (overview + dashboard) but no editing tabs.

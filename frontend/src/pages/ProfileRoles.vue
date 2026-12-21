@@ -25,7 +25,11 @@
 			<Switch
 				size="sm"
 				:label="__('Course Creator')"
-				:description="__('Build and manage courses, chapters, and lessons')"
+				:description="
+					__(
+						'Create courses and edit only their own and assigned ones (assign courses in Settings → Members)'
+					)
+				"
 				v-model="course_creator"
 				@update:modelValue="saveRole('course_creator')"
 			/>
