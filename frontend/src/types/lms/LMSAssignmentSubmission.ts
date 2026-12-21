@@ -20,7 +20,7 @@ export interface LMSAssignmentSubmission {
 	/**	Course : Link - LMS Course	*/
 	course?: string
 	/**	Status : Select	*/
-	status?: 'Pass' | 'Fail' | 'Not Graded' | 'Not Applicable'
+	status?: 'Pass' | 'Fail' | 'Graded' | 'Not Graded' | 'Not Applicable'
 	/**	Comments : Text Editor	*/
 	comments?: string
 	/**	Evaluator : Link - User	*/

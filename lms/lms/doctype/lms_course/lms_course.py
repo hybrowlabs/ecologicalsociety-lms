@@ -10,6 +10,8 @@ from frappe.model.document import Document
 from frappe.utils import cint, flt, today
 
 from ...utils import (
+	can_lock_course,
+	ensure_course_unlocked,
 	generate_slug,
 	get_average_rating,
 	get_instructors,
@@ -22,6 +24,7 @@ from ...utils import (
 
 class LMSCourse(Document):
 	def validate(self):
+		self.validate_lock()
 		self.validate_published()
 		self.validate_instructors()
 		self.validate_video_link()
@@ -31,6 +34,16 @@ class LMSCourse(Document):
 		self.validate_amount_and_currency()
 		self.image = validate_image(self.image)
 		self.validate_card_gradient()
+
+	def validate_lock(self):
+		# The lock is set and cleared only through `lms.lms.api.set_course_lock`.
+		if not self.is_new():
+			ensure_course_unlocked(self.name)
+		if self.has_value_changed("locked") and not can_lock_course():
+			frappe.throw(_("Only a System Manager can lock or unlock a course."), frappe.PermissionError)
+
+	def on_trash(self):
+		ensure_course_unlocked(self.name)
 
 	def validate_published(self):
 		if not self.published:

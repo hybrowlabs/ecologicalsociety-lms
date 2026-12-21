@@ -83,4 +83,10 @@ export interface LMSCourse {
 	timezone?: string
 	/**	Notification Sent : Check	*/
 	notification_sent?: 0 | 1
+	/** Locked: Check - Set by a System Manager; blocks every change to the course */
+	locked?: 0 | 1
+	/** Locked By: Link (User) */
+	locked_by?: string
+	/** Locked On: Datetime */
+	locked_on?: string
 }

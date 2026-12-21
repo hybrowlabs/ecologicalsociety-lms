@@ -4,7 +4,7 @@
 import frappe
 from frappe.model.document import Document
 
-from lms.lms.utils import get_lesson_count
+from lms.lms.utils import ensure_course_unlocked, get_lesson_count
 
 
 class CourseChapter(Document):
@@ -19,7 +19,11 @@ class CourseChapter(Document):
 			self.status = "Draft"
 
 	def validate(self):
+		ensure_course_unlocked(self.course)
 		self.deduplicate_instructors()
+
+	def on_trash(self):
+		ensure_course_unlocked(self.course)
 
 	def deduplicate_instructors(self):
 		"""Keep at most one row per user, in the order they were added.

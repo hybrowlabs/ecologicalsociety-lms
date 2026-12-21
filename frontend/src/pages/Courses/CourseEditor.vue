@@ -18,7 +18,7 @@
 				<LessonForm
 					v-else-if="mode === 'edit'"
 					ref="lessonFormRef"
-					:key="`edit-${selected.number}`"
+					:key="`edit-${selected.number}-${props.course.data.locked ? 1 : 0}`"
 					:courseName="props.course.data.name"
 					:chapterNumber="selected.chapterNumber"
 					:lessonNumber="selected.lessonNumber"
@@ -58,7 +58,7 @@
 				ref="courseOutlineRef"
 				:courseName="props.course.data.name"
 				:title="__('Sessions')"
-				:allowEdit="true"
+				:allowEdit="!props.course.data.locked"
 				:hideHeader="true"
 				:inlineSelect="true"
 				:selectedLessonNumber="selected?.number"

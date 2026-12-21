@@ -1,5 +1,11 @@
 <template>
 	<div class="py-5">
+		<div
+			v-if="lessonDetails.data?.course_locked"
+			class="w-5/6 mx-auto mb-2 rounded-md bg-surface-amber-1 px-3 py-2 text-sm text-ink-amber-3"
+		>
+			{{ __('This course is locked. Changes to this lesson cannot be saved until a System Manager unlocks it.') }}
+		</div>
 		<div class="mt-0">
 			<div class="w-5/6 mx-auto pt-4">
 				<div
@@ -165,7 +171,8 @@ const lessonDetails = createResource({
 				: false
 			addLessonContent(data)
 			addInstructorNotes(data)
-			enableAutoSave()
+			// A locked course refuses every save; don't keep trying in the background.
+			if (!data.course_locked) enableAutoSave()
 			// Initial population isn't user input.
 			isDirty.value = false
 		}
@@ -402,6 +409,14 @@ const convertToJSON = (lessonData) => {
 }
 
 const saveLesson = (e) => {
+	if (lessonDetails.data?.course_locked) {
+		if (e?.showSuccessMessage) {
+			toast.error(
+				__('This course is locked. A System Manager must unlock it first.')
+			)
+		}
+		return
+	}
 	showSuccessMessage = false
 	if (typeof e != 'undefined' && e.showSuccessMessage) {
 		showSuccessMessage = true

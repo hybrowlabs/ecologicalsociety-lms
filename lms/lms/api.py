@@ -37,9 +37,11 @@ from lms.lms.doctype.course_lesson.course_lesson import save_progress
 from lms.lms.utils import (
 	COORDINATOR_ROLE,
 	LMS_ROLES,
+	can_lock_course,
 	can_manage_batch,
 	can_modify_batch,
 	can_modify_course,
+	ensure_course_unlocked,
 	can_view_course,
 	get_batch_details,
 	get_course_details,
@@ -619,6 +621,7 @@ def delete_lesson(lesson: str, chapter: str):
 	course = frappe.db.get_value("Course Chapter", chapter, "course")
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to delete this lesson."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	lessons = frappe.get_all(
 		"Lesson Reference",
@@ -639,6 +642,7 @@ def update_lesson_index(lesson: str, sourceChapter: str, targetChapter: str, idx
 	course = frappe.db.get_value("Course Chapter", sourceChapter, "course")
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to modify this lesson."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	hasMoved = sourceChapter == targetChapter
 	update_source_chapter(lesson, sourceChapter, idx, hasMoved)
@@ -702,6 +706,7 @@ def update_chapter_index(chapter: str, course: str, idx: int):
 
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to modify this chapter."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	chapters = frappe.get_all(
 		"Chapter Reference",
@@ -733,6 +738,7 @@ def update_chapter_index(chapter: str, course: str, idx: int):
 def assert_can_modify_course(course: str):
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to modify this course."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 
 def get_module_order(course: str) -> list:
@@ -1208,6 +1214,7 @@ def get_announcements(batch: str):
 def delete_course(course: str):
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to delete this course."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	frappe.db.delete("LMS Enrollment", {"course": course})
 	frappe.db.delete("LMS Course Progress", {"course": course})
@@ -1311,6 +1318,7 @@ def upsert_chapter(
 
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to modify this chapter."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	is_scorm_package = cint(is_scorm_package)
 	values = frappe._dict({"title": title, "course": course, "is_scorm_package": is_scorm_package})
@@ -1408,6 +1416,7 @@ def set_chapter_status(chapter: str, status: str) -> dict:
 
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to modify this chapter."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	frappe.db.set_value("Course Chapter", chapter, "status", status)
 	return {"name": chapter, "status": status}
@@ -1520,6 +1529,7 @@ def delete_chapter(chapter: str):
 	course = frappe.db.get_value("Course Chapter", chapter, "course")
 	if not can_modify_course(course):
 		frappe.throw(_("You do not have permission to delete this chapter."), frappe.PermissionError)
+	ensure_course_unlocked(course)
 
 	chapterInfo = frappe.db.get_value(
 		"Course Chapter", chapter, ["is_scorm_package", "scorm_package_path"], as_dict=True
@@ -4204,3 +4214,136 @@ def download_assignment_submissions(assignment: str, status: str | None = None, 
 	frappe.local.response.filecontent = output.getvalue()
 	frappe.local.response.type = "download"
 	frappe.local.response.content_type = "application/zip"
+
+
+BATCH_GRADE_STATUSES = ("Graded", "Not Graded")
+
+
+def _batch_assignment_names(batch: str) -> list:
+	return frappe.get_all(
+		"LMS Assessment",
+		{"parent": batch, "parenttype": "LMS Batch", "assessment_type": "LMS Assignment"},
+		pluck="assessment_name",
+		order_by="idx",
+	)
+
+
+def _get_batch_submission(batch: str, submission: str):
+	"""The submission, provided the user runs the batch and it belongs to it."""
+	if not can_manage_batch(batch):
+		frappe.throw(_("You are not authorized to grade assignments of this batch."), frappe.PermissionError)
+
+	doc = frappe.get_doc("LMS Assignment Submission", submission)
+	is_student = frappe.db.exists("LMS Batch Enrollment", {"batch": batch, "member": doc.member})
+	if doc.assignment not in _batch_assignment_names(batch) or not is_student:
+		frappe.throw(_("This submission does not belong to batch {0}.").format(batch), frappe.PermissionError)
+	return doc
+
+
+@frappe.whitelist()
+def get_batch_assignment_dashboard(batch: str) -> dict:
+	"""Every student of a batch against every assignment of the batch, with their submissions."""
+	if not can_manage_batch(batch):
+		frappe.throw(_("You are not authorized to view the assignments of this batch."), frappe.PermissionError)
+
+	assignment_names = _batch_assignment_names(batch)
+	titles = dict(
+		frappe.get_all(
+			"LMS Assignment", {"name": ["in", assignment_names or [""]]}, ["name", "title"], as_list=True
+		)
+	)
+	assignments = [{"name": name, "title": titles.get(name) or name} for name in assignment_names]
+
+	students = frappe.get_all(
+		"LMS Batch Enrollment",
+		{"batch": batch},
+		["member", "member_name"],
+		order_by="member_name asc",
+	)
+
+	submissions = {}
+	if assignment_names and students:
+		rows = frappe.get_all(
+			"LMS Assignment Submission",
+			{
+				"assignment": ["in", assignment_names],
+				"member": ["in", [s.member for s in students]],
+			},
+			["name", "member", "assignment", "status", "comments", "type", "assignment_attachment", "answer"],
+		)
+		for row in rows:
+			attachment = row.assignment_attachment or ""
+			submissions.setdefault(row.member, {})[row.assignment] = {
+				"name": row.name,
+				"status": row.status,
+				"comments": frappe.utils.strip_html(row.comments or ""),
+				"type": row.type,
+				"answer": row.answer if row.type in ("URL", "Text") else None,
+				"file_name": os.path.basename(attachment.split("?")[0]) if attachment else None,
+				"is_pdf": attachment.split("?")[0].lower().endswith(".pdf"),
+			}
+
+	return {"assignments": assignments, "students": students, "submissions": submissions}
+
+
+@frappe.whitelist()
+def update_batch_assignment_grade(
+	batch: str, submission: str, status: str | None = None, comments: str | None = None
+) -> dict:
+	"""Mark a batch student's submission Graded / Not Graded, or change its remarks."""
+	doc = _get_batch_submission(batch, submission)
+
+	if status is not None:
+		if status not in BATCH_GRADE_STATUSES:
+			frappe.throw(_("Status must be one of: {0}").format(", ".join(BATCH_GRADE_STATUSES)))
+		doc.status = status
+	if comments is not None:
+		doc.comments = comments
+	doc.evaluator = frappe.session.user
+	# Coordinators run their batches without DocPerms on submissions; access is checked above.
+	doc.save(ignore_permissions=True)
+	return {"name": doc.name, "status": doc.status, "comments": frappe.utils.strip_html(doc.comments or "")}
+
+
+@frappe.whitelist()
+def get_batch_assignment_file(batch: str, submission: str, download: int = 0):
+	"""Serve a submission's uploaded file: PDFs inline, anything else as a download."""
+	doc = _get_batch_submission(batch, submission)
+	if not doc.assignment_attachment:
+		frappe.throw(_("This submission has no file."))
+
+	file_name = frappe.db.get_value("File", {"file_url": doc.assignment_attachment}, "name")
+	if not file_name:
+		frappe.throw(_("The file of this submission is missing on the server."))
+
+	content = frappe.get_doc("File", file_name).get_content()
+	if isinstance(content, str):
+		content = content.encode()
+
+	filename = os.path.basename(doc.assignment_attachment.split("?")[0])
+	frappe.local.response.filename = filename
+	frappe.local.response.filecontent = content
+	is_pdf = filename.lower().endswith(".pdf")
+	frappe.local.response.type = "pdf" if is_pdf and not frappe.utils.cint(download) else "download"
+
+
+@frappe.whitelist()
+def set_course_lock(course: str, locked: int) -> dict:
+	"""Lock or unlock a course. Only a System Manager may do either."""
+	if not can_lock_course():
+		frappe.throw(_("Only a System Manager can lock or unlock a course."), frappe.PermissionError)
+	if not frappe.db.exists("LMS Course", course):
+		frappe.throw(_("Course {0} does not exist.").format(course), frappe.DoesNotExistError)
+
+	locked = 1 if cint(locked) else 0
+	values = {
+		"locked": locked,
+		"locked_by": frappe.session.user if locked else None,
+		"locked_on": now() if locked else None,
+	}
+	# Straight to the database: a normal save would be refused by the lock itself.
+	frappe.db.set_value("LMS Course", course, values)
+	frappe.get_doc("LMS Course", course).add_comment(
+		"Info", _("locked this course") if locked else _("unlocked this course")
+	)
+	return values

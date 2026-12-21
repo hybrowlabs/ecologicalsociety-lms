@@ -959,6 +959,9 @@ def get_course_fields():
 		"lessons",
 		"enrollments",
 		"rating",
+		"locked",
+		"locked_by",
+		"locked_on",
 	]
 
 
@@ -2231,6 +2234,7 @@ def get_lesson_creation_details(course: str, chapter: int, lesson: int) -> dict:
 	return {
 		"course_title": frappe.db.get_value("LMS Course", course, "title"),
 		"chapter": frappe.db.get_value("Course Chapter", chapter_name, ["title", "name"], as_dict=True),
+		"course_locked": is_course_locked(course),
 		"lesson": lesson_details if lesson_name else None,
 	}
 
@@ -2694,6 +2698,35 @@ def validate_batch_access(batch: str):
 	)
 	if not enrollment_exists:
 		frappe.throw(_("You do not have access to this batch."))
+
+
+COURSE_LOCK_ROLE = "System Manager"
+
+
+def can_lock_course(user: str | None = None) -> bool:
+	return COURSE_LOCK_ROLE in frappe.get_roles(user or frappe.session.user)
+
+
+def is_course_locked(course: str | None) -> bool:
+	return bool(course and frappe.db.get_value("LMS Course", course, "locked"))
+
+
+def ensure_course_unlocked(course: str | None):
+	"""Refuse any change to a locked course, its sessions or its lessons.
+
+	The lock applies to everyone, System Managers included: they unlock the
+	course first, which makes every change a deliberate one."""
+	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+		return
+	if is_course_locked(course):
+		title = frappe.db.get_value("LMS Course", course, "title") or course
+		frappe.throw(
+			_("Course {0} is locked. A System Manager must unlock it before it can be changed.").format(
+				frappe.bold(title)
+			),
+			frappe.PermissionError,
+			title=_("Course Locked"),
+		)
 
 
 def can_modify_course(course: str) -> bool:

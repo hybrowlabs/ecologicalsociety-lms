@@ -50,7 +50,11 @@
   "enrollments",
   "lessons",
   "rating",
-  "notification_sent"
+  "notification_sent",
+  "lock_section",
+  "locked",
+  "locked_by",
+  "locked_on"
  ],
  "fields": [
   {
@@ -304,6 +308,32 @@
    "fieldtype": "Check",
    "label": "Notification Sent",
    "read_only": 1
+  },
+  {
+   "fieldname": "lock_section",
+   "fieldtype": "Section Break",
+   "label": "Lock"
+  },
+  {
+   "default": "0",
+   "description": "Set from the course page by a System Manager. While locked, nobody can edit, publish, unpublish or delete the course or its sessions and lessons.",
+   "fieldname": "locked",
+   "fieldtype": "Check",
+   "label": "Locked",
+   "read_only": 1
+  },
+  {
+   "fieldname": "locked_by",
+   "fieldtype": "Link",
+   "label": "Locked By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "locked_on",
+   "fieldtype": "Datetime",
+   "label": "Locked On",
+   "read_only": 1
   }
  ],
  "is_published_field": "published",
@@ -322,7 +352,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-17 10:00:00.000000",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "LMS Course",

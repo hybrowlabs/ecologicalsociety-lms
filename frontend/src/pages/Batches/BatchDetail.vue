@@ -10,7 +10,7 @@
 				</Badge>
 			</div>
 			<div class="flex items-center gap-x-2">
-				<template v-if="tabIndex == 5 && isAdmin">
+				<template v-if="tabs[tabIndex]?.label == 'Settings' && isAdmin">
 					<Badge v-if="childRef?.isDirty" theme="orange">
 						{{ __('Not Saved') }}
 					</Badge>
@@ -94,6 +94,7 @@
 import {
 	ClipboardPen,
 	EllipsisVertical,
+	FileCheck,
 	Laptop,
 	List,
 	Mail,
@@ -119,6 +120,7 @@ import {
 import { sessionStore } from '@/stores/session'
 import { isOnlyCoordinator } from '@/utils'
 import AdminBatchDashboard from '@/pages/Batches/components/AdminBatchDashboard.vue'
+import BatchAssignments from '@/pages/Batches/components/BatchAssignments.vue'
 import StudentBatchDashboard from '@/pages/Batches/components/BatchDashboard.vue'
 import BatchOverview from '@/pages/Batches/BatchOverview.vue'
 import LiveClass from '@/pages/Batches/components/LiveClass.vue'
@@ -196,6 +198,9 @@ const updateTabs = () => {
 	if (!user.data) return
 	if (isAdmin.value) {
 		addToTabs('Dashboard', markRaw(AdminBatchDashboard), TrendingUp)
+		if (batch.data?.can_manage) {
+			addToTabs('Assignments', markRaw(BatchAssignments), FileCheck)
+		}
 	} else if (isStudent.value) {
 		addToTabs('Dashboard', markRaw(StudentBatchDashboard), ClipboardPen)
 	}

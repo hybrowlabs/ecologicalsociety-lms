@@ -6,6 +6,12 @@
 				<Badge v-if="course.data?.published" theme="green">
 					{{ __('Published') }}
 				</Badge>
+				<Badge v-if="isLocked" theme="orange">
+					<template #prefix>
+						<Lock class="size-3 stroke-2" />
+					</template>
+					{{ __('Locked') }}
+				</Badge>
 			</template>
 			<template #right-header>
 				<template v-if="tabIndex === 3 && courseFormRef">
@@ -13,18 +19,25 @@
 						{{ __('Not Saved') }}
 					</Badge>
 					<Dropdown
+						v-if="!isLocked"
 						:options="courseFormRef.courseMenu"
 						:button="{ icon: 'lucide-ellipsis', variant: 'ghost' }"
 						side="bottom"
 						align="end"
 					/>
 					<Tooltip
-						:text="courseFormRef.isDirty ? '' : __('No changes to save')"
+						:text="
+							isLocked
+								? lockedMessage
+								: courseFormRef.isDirty
+								? ''
+								: __('No changes to save')
+						"
 						:hoverDelay="0.1"
 					>
 						<Button
 							variant="solid"
-							:disabled="!courseFormRef.isDirty"
+							:disabled="isLocked || !courseFormRef.isDirty"
 							@click="courseFormRef.submitCourse()"
 						>
 							{{ __('Save') }}
@@ -37,12 +50,18 @@
 							{{ __('Not Saved') }}
 						</Badge>
 						<Tooltip
-							:text="courseEditorRef?.isDirty ? '' : __('No changes to save')"
+							:text="
+								isLocked
+									? lockedMessage
+									: courseEditorRef?.isDirty
+									? ''
+									: __('No changes to save')
+							"
 							:hoverDelay="0.1"
 						>
 							<Button
 								variant="solid"
-								:disabled="!courseEditorRef?.isDirty"
+								:disabled="isLocked || !courseEditorRef?.isDirty"
 								@click="courseEditorRef?.saveSelectedLesson()"
 							>
 								{{ __('Save') }}
@@ -88,7 +107,18 @@
 					</Button>
 				</template>
 				<Button
-					v-if="user.data?.is_moderator"
+					v-if="canLock && course.data"
+					:loading="lockToggle.loading"
+					@click="toggleLockCourse"
+				>
+					<template #prefix>
+						<LockOpen v-if="isLocked" class="size-4 stroke-1.5" />
+						<Lock v-else class="size-4 stroke-1.5" />
+					</template>
+					{{ isLocked ? __('Unlock') : __('Lock') }}
+				</Button>
+				<Button
+					v-if="user.data?.is_moderator && !isLocked"
 					:variant="course.data?.published ? 'subtle' : 'solid'"
 					:theme="course.data?.published ? 'red' : 'gray'"
 					:loading="publishToggle.loading"
@@ -103,6 +133,13 @@
 			<CourseOverview :course="course" />
 		</div>
 		<div v-else class="relative flex flex-1 min-h-0 flex-col">
+			<div
+				v-if="isLocked"
+				class="flex items-center gap-x-2 border-b bg-surface-amber-1 px-5 py-2 text-sm text-ink-amber-3"
+			>
+				<Lock class="size-4 shrink-0 stroke-1.5" />
+				<span>{{ lockedMessage }}</span>
+			</div>
 			<Tabs :tabs="asFrappeUITabs(tabs)" v-model="tabIndex">
 				<template #tab-panel="{ tab }">
 					<template v-if="course.data">
@@ -137,7 +174,12 @@
 					<div class="py-2.5 font-medium text-base text-ink-gray-9">
 						{{ __('Sessions') }}
 					</div>
-					<Dropdown :options="outlineActions" side="bottom" align="end">
+					<Dropdown
+						v-if="!isLocked"
+						:options="outlineActions"
+						side="bottom"
+						align="end"
+					>
 						<Button size="sm">
 							<template #prefix>
 								<Plus class="size-4 stroke-1.5" />
@@ -181,6 +223,8 @@ import {
 	Eye,
 	Focus,
 	List,
+	Lock,
+	LockOpen,
 	Plus,
 	Settings2,
 	TrendingUp,
@@ -310,6 +354,68 @@ const publishToggle = createResource({
 		toast.error(msg)
 	},
 }) as Resource<unknown>
+
+const isLocked = computed(() => Boolean(course.data?.locked))
+const canLock = computed(() => Boolean(user.data?.is_system_manager))
+const lockedMessage = computed(() =>
+	__(
+		'This course is locked. It cannot be edited, published, unpublished or deleted, and its sessions and lessons cannot be changed until a System Manager unlocks it.'
+	)
+)
+
+const lockToggle = createResource({
+	url: 'lms.lms.api.set_course_lock',
+	makeParams() {
+		return {
+			course: course.data?.name,
+			locked: course.data?.locked ? 0 : 1,
+		}
+	},
+	onSuccess() {
+		toast.success(
+			course.data?.locked ? __('Course unlocked') : __('Course locked')
+		)
+		course.reload()
+	},
+	onError(err: { messages?: string[] } | string) {
+		const msg =
+			typeof err === 'string'
+				? err
+				: err.messages?.[0] ?? __('Could not update the lock')
+		toast.error(msg)
+	},
+}) as Resource<unknown>
+
+function toggleLockCourse() {
+	const locked = isLocked.value
+	$dialog({
+		title: locked ? __('Unlock this course?') : __('Lock this course?'),
+		message: locked
+			? __(
+					'Unlocking lets instructors and moderators edit, publish, unpublish and delete this course and its lessons again.'
+			  )
+			: __(
+					'Locking stops everyone from editing, publishing, unpublishing or deleting this course and its sessions and lessons until a System Manager unlocks it.'
+			  ),
+		actions: [
+			{
+				label: locked ? __('Unlock') : __('Lock'),
+				variant: 'solid',
+				onClick(close: () => void) {
+					lockToggle.submit()
+					close()
+				},
+			},
+			{
+				label: __('Cancel'),
+				variant: 'subtle',
+				onClick(close: () => void) {
+					close()
+				},
+			},
+		],
+	})
+}
 
 function togglePublishCourse() {
 	const isPublished = Boolean(course.data?.published)
