@@ -7,9 +7,11 @@ import frappe
 
 from lms.lms.api import (
 	export_course_as_zip,
+	get_batch_assignment_dashboard,
 	get_certified_participants,
 	get_course_assessment_progress,
 	import_course_from_zip,
+	update_batch_assignment_grade,
 )
 from lms.lms.course_import_export import sanitize_string
 from lms.lms.test_helpers import BaseTestUtils
@@ -50,6 +52,30 @@ class TestLMSAPI(BaseTestUtils):
 		certified_participants_hiring = get_certified_participants(filters=filters)
 		self.assertEqual(len(certified_participants_hiring), 1)
 		frappe.db.set_value("User", self.student1.email, "open_to", "")
+
+	def test_batch_assignment_dashboard_includes_lesson_assignments(self):
+		self._create_evaluator()
+		self.batch = self._create_batch(self.course.name, title="Lesson Assignment Batch")
+		self._create_batch_enrollment(self.student1.email, self.batch.name)
+		submission = self._create_assignment_submission(self.student1.email)
+
+		# The assignment is only in a course lesson, not attached to the batch
+		dashboard = get_batch_assignment_dashboard(self.batch.name)
+		self.assertEqual([a["name"] for a in dashboard["assignments"]], [self.assignment.name])
+		self.assertEqual(
+			dashboard["submissions"][self.student1.email][self.assignment.name]["name"], submission.name
+		)
+		result = update_batch_assignment_grade(self.batch.name, submission.name, status="Graded")
+		self.assertEqual(result["status"], "Graded")
+
+		# Attached to the batch as well, it is still listed once
+		self.batch.reload()
+		self.batch.append(
+			"assessment", {"assessment_type": "LMS Assignment", "assessment_name": self.assignment.name}
+		)
+		self.batch.save()
+		dashboard = get_batch_assignment_dashboard(self.batch.name)
+		self.assertEqual([a["name"] for a in dashboard["assignments"]], [self.assignment.name])
 
 	def test_course_assessment_progress(self):
 		progress = get_course_assessment_progress(self.course.name, self.student1.name)

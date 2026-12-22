@@ -4247,12 +4247,18 @@ BATCH_GRADE_STATUSES = ("Graded", "Not Graded")
 
 
 def _batch_assignment_names(batch: str) -> list:
-	return frappe.get_all(
+	"""Assignments in the lessons of the batch's courses, then those attached to the batch itself."""
+	courses = frappe.get_all(
+		"Batch Course", {"parent": batch, "parenttype": "LMS Batch"}, pluck="course", order_by="idx"
+	)
+	names = [a.name for course in courses for a in get_assessment_from_lesson(course, "assignment")]
+	names += frappe.get_all(
 		"LMS Assessment",
 		{"parent": batch, "parenttype": "LMS Batch", "assessment_type": "LMS Assignment"},
 		pluck="assessment_name",
 		order_by="idx",
 	)
+	return list(dict.fromkeys(names))
 
 
 def _get_batch_submission(batch: str, submission: str):

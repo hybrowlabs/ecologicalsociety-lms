@@ -16,7 +16,7 @@
 			{{ __('Loading...') }}
 		</div>
 		<div v-else-if="!assignments.length" class="text-ink-gray-7">
-			{{ __('No assignments added to this batch') }}
+			{{ __('No assignments in this batch or its courses') }}
 		</div>
 		<div v-else-if="!students.length" class="text-ink-gray-7">
 			{{ __('No students enrolled in this batch') }}
